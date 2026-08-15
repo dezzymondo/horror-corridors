@@ -72,25 +72,26 @@
   #moveZone { position: absolute; top: 0; left: 0; width: 45%; height: 100%; touch-action: none; }
 
   #joystickBase {
-    position: fixed; width: 110px; height: 110px; border-radius: 50%;
+    position: fixed; left: 40px; bottom: 40px; width: 110px; height: 110px; border-radius: 50%;
     background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25);
-    display: none; z-index: 7; touch-action: none;
+    display: none; z-index: 7; touch-action: none; pointer-events: none;
   }
   #joystickKnob {
     position: absolute; width: 50px; height: 50px; border-radius: 50%;
     background: rgba(255,255,255,0.35); border: 1px solid rgba(255,255,255,0.5);
-    top: 30px; left: 30px; touch-action: none;
+    top: 30px; left: 30px; touch-action: none; pointer-events: none;
   }
 </style>
 </head>
 <body>
 
 <div id="overlay">
-  <h1>DEAD CORRIDORS</h1>
+  <h1>THE CONVENT</h1>
   <p>
-    You wake up in a forgotten facility. Find the <b>6 glowing shards</b> scattered
-    through the corridors and reach the exit door. Something else moves in the dark
-    with you — stay quiet, stay hidden, and don't let it catch you.
+    You snuck back into St. Agatha's after hours to find <b>6 hidden hall
+    passes</b> locked away in the classrooms — proof the school covered up
+    what happened here. But Sister Agnes still walks these halls at night,
+    and she does not tolerate students out of bed.
   </p>
   <p style="color:#666; font-size: 0.85em;" id="controlHint">
     WASD to move &nbsp;·&nbsp; Mouse to look &nbsp;·&nbsp; Click to start &nbsp;·&nbsp; ESC to release mouse
@@ -99,7 +100,7 @@
 </div>
 
 <div id="hud">
-  <div>SHARDS: <span id="shardCount">0</span> / 6</div>
+  <div>HALL PASSES: <span id="shardCount">0</span> / 6</div>
   <div id="sanity-bar-container"><div id="sanity-bar"></div></div>
 </div>
 
@@ -124,7 +125,8 @@
 (function() {
   // ---------- Basic setup ----------
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x000000, 0.11);
+  scene.fog = new THREE.FogExp2(0x0d0b0e, 0.045);
+  scene.background = new THREE.Color(0x030203);
 
   const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -164,10 +166,73 @@
     return new THREE.Vector3((c - cols/2) * CELL, 0, (r - rows/2) * CELL);
   }
 
+  // ---------- Textures (procedurally generated — no external image files needed) ----------
+  function makeBrickTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#5a3f2e';
+    ctx.fillRect(0, 0, 256, 256);
+    const brickW = 64, brickH = 28, mortar = 4;
+    ctx.fillStyle = '#3a2a1e';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0, y = 0; y < 256; row++, y += brickH + mortar) {
+      const offset = (row % 2) * (brickW / 2);
+      for (let x = -brickW; x < 256 + brickW; x += brickW + mortar) {
+        const shade = 0.85 + Math.random() * 0.3;
+        const r = Math.floor(120 * shade), g = Math.floor(70 * shade), b = Math.floor(48 * shade);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(x + offset, y, brickW, brickH);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 0.6);
+    return tex;
+  }
+
+  function makeStoneFloorTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#2a2118';
+    ctx.fillRect(0, 0, 256, 256);
+    const tile = 64;
+    for (let y = 0; y < 256; y += tile) {
+      for (let x = 0; x < 256; x += tile) {
+        const shade = 0.8 + Math.random() * 0.35;
+        const v = Math.floor(45 * shade);
+        ctx.fillStyle = `rgb(${v + 20},${v + 12},${v})`;
+        ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(15, 10);
+    return tex;
+  }
+
+  function makeGlowSpriteTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,200,120,0.9)');
+    grad.addColorStop(0.4, 'rgba(255,160,60,0.4)');
+    grad.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+
+  const brickTexture = makeBrickTexture();
+  const stoneTexture = makeStoneFloorTexture();
+  const glowTexture = makeGlowSpriteTexture();
+
   // ---------- Materials ----------
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.95 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 1 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: brickTexture, roughness: 0.95 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: stoneTexture, roughness: 0.9 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x120f0c, roughness: 0.95 });
 
   const wallColliders = [];
 
@@ -212,17 +277,47 @@
   doorMesh.position.set(doorPos.x, CELL * 0.5, doorPos.z + CELL * 0.49);
   scene.add(doorMesh);
 
-  // ---------- Lighting (very dim ambient — this is a horror game) ----------
-  const ambient = new THREE.AmbientLight(0x0a0a14, 0.35);
+  // ---------- Lighting (moody but navigable — warm lantern pools with real shadow between) ----------
+  const ambient = new THREE.AmbientLight(0x30281c, 0.4);
   scene.add(ambient);
 
-  // Flashlight attached to camera
-  const flashlight = new THREE.SpotLight(0xfff2d0, 1.8, 18, Math.PI / 6, 0.4, 1.5);
-  flashlight.castShadow = true;
-  camera.add(flashlight);
-  camera.add(flashlight.target);
-  flashlight.target.position.set(0, 0, -1);
-  flashlight.position.set(0, 0, 0);
+  const hemi = new THREE.HemisphereLight(0x3a3020, 0x0a0806, 0.3);
+  scene.add(hemi);
+
+  function addLantern(p) {
+    const ly = CELL * 0.85;
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), lanternMat);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), lanternGlassMat);
+    housing.position.set(p.x, ly, p.z);
+    glass.position.set(p.x, ly, p.z);
+    scene.add(housing, glass);
+
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture, color: 0xffaa55, transparent: true, depthWrite: false,
+    }));
+    glow.scale.set(2.2, 2.2, 1);
+    glow.position.set(p.x, ly, p.z);
+    scene.add(glow);
+
+    const lampLight = new THREE.PointLight(0xffc98a, 1.1, CELL * 4, 1.8);
+    lampLight.position.set(p.x, ly, p.z);
+    scene.add(lampLight);
+  }
+
+  // Wall-mounted lanterns through the halls — dense enough that you can always
+  // see where you're going, with genuine dim patches between them for mood
+  const lanternMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.5 });
+  const lanternGlassMat = new THREE.MeshStandardMaterial({ color: 0xffc98a, emissive: 0xff9a3d, emissiveIntensity: 1.4 });
+
+  for (let r = 1; r < rows - 1; r += 2) {
+    for (let c = 1; c < cols - 1; c += 2) {
+      if (maze[r][c] === 0) addLantern(cellToWorld(r, c));
+    }
+  }
+
+  // Guarantee a lantern right at the spawn point so the player never starts in the dark
+  addLantern(cellToWorld(1, 1));
+
   scene.add(camera);
 
   // ---------- Player ----------
@@ -243,49 +338,77 @@
   ];
   const shards = [];
   const shardGeo = new THREE.OctahedronGeometry(0.25, 0);
-  const shardMat = new THREE.MeshStandardMaterial({ color: 0x66ccff, emissive: 0x2266aa, emissiveIntensity: 1.2 });
+  const shardMat = new THREE.MeshStandardMaterial({ color: 0xe8c766, emissive: 0x8a6a1a, emissiveIntensity: 1.2 });
   shardSpots.forEach(([r,c]) => {
     const p = cellToWorld(r, c);
     const mesh = new THREE.Mesh(shardGeo, shardMat);
     mesh.position.set(p.x, 1.1, p.z);
-    const light = new THREE.PointLight(0x66ccff, 0.8, 4);
+    const light = new THREE.PointLight(0xe8c766, 0.8, 4);
     light.position.copy(mesh.position);
     scene.add(mesh, light);
     shards.push({ mesh, light, collected: false, pos: mesh.position.clone() });
   });
   let shardsCollected = 0;
 
-  // ---------- Monster ----------
-  // Built from a cylinder body + sphere head/base (CapsuleGeometry isn't available in three.js r128)
-  const monsterMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1 });
+  // ---------- Antagonist: Sister Agnes ----------
+  // Built from primitive shapes (CapsuleGeometry isn't available in three.js r128)
+  const robeMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0xf0ead6, roughness: 0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe8c9a8, roughness: 0.9 });
   const monster = new THREE.Group();
 
-  const bodyGeo = new THREE.CylinderGeometry(0.35, 0.4, 1.4, 8);
-  const bodyMesh = new THREE.Mesh(bodyGeo, monsterMat);
-  bodyMesh.position.y = 0.7;
-  monster.add(bodyMesh);
+  // Wide flowing robe (cone, wider at the base)
+  const robeGeo = new THREE.ConeGeometry(0.55, 1.5, 12);
+  const robeMesh = new THREE.Mesh(robeGeo, robeMat);
+  robeMesh.position.y = 0.75;
+  monster.add(robeMesh);
 
-  const topGeo = new THREE.SphereGeometry(0.35, 8, 8);
-  const topMesh = new THREE.Mesh(topGeo, monsterMat);
-  topMesh.position.y = 1.4;
-  monster.add(topMesh);
+  // Shoulders / upper body
+  const shoulderGeo = new THREE.CylinderGeometry(0.3, 0.4, 0.5, 10);
+  const shoulderMesh = new THREE.Mesh(shoulderGeo, robeMat);
+  shoulderMesh.position.y = 1.35;
+  monster.add(shoulderMesh);
 
-  const bottomGeo = new THREE.SphereGeometry(0.4, 8, 8);
-  const bottomMesh = new THREE.Mesh(bottomGeo, monsterMat);
-  bottomMesh.position.y = 0;
-  monster.add(bottomMesh);
+  // White collar band under the chin
+  const collarGeo = new THREE.TorusGeometry(0.22, 0.05, 8, 16);
+  const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+  collarMesh.position.y = 1.55;
+  collarMesh.rotation.x = Math.PI / 2;
+  monster.add(collarMesh);
+
+  // Head with white coif (habit) framing a pale face
+  const coifGeo = new THREE.SphereGeometry(0.26, 10, 10);
+  const coifMesh = new THREE.Mesh(coifGeo, collarMat);
+  coifMesh.position.y = 1.72;
+  monster.add(coifMesh);
+
+  const faceGeo = new THREE.SphereGeometry(0.19, 10, 10);
+  const faceMesh = new THREE.Mesh(faceGeo, skinMat);
+  faceMesh.position.set(0, 1.7, 0.06);
+  monster.add(faceMesh);
+
+  // Small cross on the chest
+  const crossVGeo = new THREE.BoxGeometry(0.04, 0.22, 0.02);
+  const crossHGeo = new THREE.BoxGeometry(0.14, 0.04, 0.02);
+  const crossMat = new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.5, roughness: 0.4 });
+  const crossV = new THREE.Mesh(crossVGeo, crossMat);
+  const crossH = new THREE.Mesh(crossHGeo, crossMat);
+  crossV.position.set(0, 1.25, 0.4);
+  crossH.position.set(0, 1.3, 0.4);
+  monster.add(crossV, crossH);
 
   monster.position.copy(cellToWorld(13, 13));
-  monster.position.y = 1.0;
+  monster.position.y = 0;
   scene.add(monster);
 
-  const eyeGeo = new THREE.SphereGeometry(0.06, 8, 8);
+  const eyeGeo = new THREE.SphereGeometry(0.045, 8, 8);
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
   const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
   const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.15, 1.5, 0.35);
-  eyeR.position.set(0.15, 1.5, 0.35);
+  eyeL.position.set(-0.08, 1.7, 0.22);
+  eyeR.position.set(0.08, 1.7, 0.22);
   monster.add(eyeL, eyeR);
+
 
   let monsterState = 'patrol'; // patrol | chase
   let monsterTarget = cellToWorld(7, 7);
@@ -348,6 +471,7 @@
     // Always enable touch controls as a safety net — harmless on a real desktop/mouse
     // since these zones only ever respond to touch events, never to mouse input.
     document.getElementById('touchControls').style.display = 'block';
+    joystickBase.style.display = 'block';
 
     if (!isTouchDevice) {
       canvas.requestPointerLock();
@@ -358,6 +482,7 @@
   // even if the earlier device-type detection got it wrong.
   document.addEventListener('touchstart', () => {
     document.getElementById('touchControls').style.display = 'block';
+    joystickBase.style.display = 'block';
   }, { once: true, passive: true });
 
   document.addEventListener('pointerlockchange', () => {
@@ -373,20 +498,23 @@
 
   document.getElementById('restartBtn').addEventListener('click', () => location.reload());
 
-  // --- Touch: movement joystick (left zone) ---
+  // --- Touch: movement joystick (left zone) — base is fixed in place; only the knob moves ---
   const moveZone = document.getElementById('moveZone');
+  function getJoystickCenter() {
+    const rect = joystickBase.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
   moveZone.addEventListener('touchstart', e => {
     if (gameOver || gameWon) return;
     const t = e.changedTouches[0];
+    const center = getJoystickCenter();
     joystick.active = true;
     joystick.id = t.identifier;
-    joystick.cx = t.clientX;
-    joystick.cy = t.clientY;
+    joystick.cx = center.x;
+    joystick.cy = center.y;
     joystick.dx = 0;
     joystick.dy = 0;
-    joystickBase.style.left = (t.clientX - 55) + 'px';
-    joystickBase.style.top = (t.clientY - 55) + 'px';
-    joystickBase.style.display = 'block';
     joystickKnob.style.left = '30px';
     joystickKnob.style.top = '30px';
     e.preventDefault();
@@ -417,11 +545,13 @@
       joystick.active = false;
       joystick.dx = 0;
       joystick.dy = 0;
-      joystickBase.style.display = 'none';
+      joystickKnob.style.left = '30px';
+      joystickKnob.style.top = '30px';
     }
   }
   moveZone.addEventListener('touchend', endJoystick);
   moveZone.addEventListener('touchcancel', endJoystick);
+
 
   // --- Touch: look (right zone, drag to rotate camera) ---
   const lookZone = document.getElementById('lookZone');
@@ -620,7 +750,7 @@
       monster.rotation.y = Math.atan2(mdx, mdz);
     }
 
-    // Sanity drains when monster is near, drives vignette + flashlight flicker
+    // Sanity drains when monster is near, drives vignette effect
     if (distToPlayer < 6) {
       player.sanity -= dt * (6 - distToPlayer) * 6;
     } else {
@@ -628,12 +758,6 @@
     }
     player.sanity = Math.max(0, Math.min(100, player.sanity));
     document.getElementById('sanity-bar').style.width = player.sanity + '%';
-
-    if (player.sanity < 35) {
-      flashlight.intensity = 1.8 * (0.4 + 0.6 * Math.random());
-    } else {
-      flashlight.intensity = 1.8;
-    }
 
     document.getElementById('vignette').style.boxShadow =
       `inset 0 0 ${200 - distToPlayer * 8}px ${80 + (6 - Math.min(distToPlayer,6)) * 20}px rgba(0,0,0,0.9)`;
